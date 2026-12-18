@@ -1,5 +1,6 @@
 # Configurazione comune a tutti i moduli: nomi, backend dello state e provider.
-# Struttura attesa: live/<progetto>/<environment>/<modulo>/terragrunt.hcl
+# Struttura attesa: <cartella-subscription>/<progetto>/<environment>/<modulo>/terragrunt.hcl
+# (questa cartella ha il nome della subscription Azure: un root.hcl per subscription)
 
 locals {
   parts    = split("/", path_relative_to_include())
@@ -13,7 +14,7 @@ locals {
 
   # Nomi condivisi tra i moduli: calcolati qui, non letti dagli output di altri moduli
   name_suffix  = "${local.prefix}-${local.project}-${local.env}" # es. labgitquacqua-demo-dev
-  name_compact = replace(local.name_suffix, "-", "")              # per i nomi senza trattini (storage)
+  name_compact = replace(local.name_suffix, "-", "")             # per i nomi senza trattini (storage)
   rg_name      = "rg-${local.name_suffix}"
   rg_id        = "/subscriptions/${local.subscription_id}/resourceGroups/${local.rg_name}"
 

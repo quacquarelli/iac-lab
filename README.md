@@ -8,8 +8,8 @@ Ciclo completo plan -> approvazione -> apply su Azure, a costo zero, con login O
 .github/workflows/update-versions.yml  PR con le nuove versioni di OpenTofu e Terragrunt (manuale)
 docker/Dockerfile                   OpenTofu + Terragrunt + Azure CLI
 config/<env>.env                    configurazione per environment
-live/root.hcl                       backend e provider comuni
-live/<progetto>/<env>/<modulo>/     un terragrunt.hcl per modulo (moduli pubblici AVM)
+Labgitquacqua/root.hcl              nomi, backend e provider comuni (una cartella per subscription)
+Labgitquacqua/<progetto>/<env>/<modulo>/  un terragrunt.hcl per modulo (moduli pubblici AVM)
 ```
 
 Avvio rapido:

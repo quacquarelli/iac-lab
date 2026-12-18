@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       project:
-        description: Progetto (cartella sotto live/)
+        description: Progetto (cartella sotto la cartella della subscription)
         type: choice
         default: demo
         options: [demo]
@@ -19,7 +19,7 @@ on:
         description: Modulo
         type: choice
         default: all
-        options: [all, rg-common]
+        options: [all, resource-group]
       operation:
         description: apply = crea/aggiorna, destroy = elimina
         type: choice
@@ -56,9 +56,9 @@ jobs:
       - name: Carica configurazione
         run: |
           grep -Ev '^\s*(#|$)' "config/${{ inputs.environment }}.env" >> "$GITHUB_ENV"
-          P="live/${{ inputs.project }}/${{ inputs.environment }}"
+          P="$SUB_DIR/${{ inputs.project }}/${{ inputs.environment }}"
           if [ "${{ inputs.module }}" != "all" ]; then P="$P/${{ inputs.module }}"; fi
-          echo "SCRIPT_PATH=$P" >> "$GITHUB_ENV"
+          echo "UNIT_PATH=$P" >> "$GITHUB_ENV"
 
       - name: Versioni
         run: |
@@ -69,7 +69,7 @@ jobs:
         run: |
           EXTRA=""
           if [ "${{ inputs.operation }}" = "destroy" ]; then EXTRA="-destroy"; fi
-          cd "$SCRIPT_PATH"
+          cd "$UNIT_PATH"
           terragrunt run --all --out-dir "$GITHUB_WORKSPACE/$PLAN_DIR" -- plan $EXTRA
 
       - name: Salva plan e lock file
@@ -78,8 +78,8 @@ jobs:
           name: tfplan-${{ github.run_id }}
           path: |
             tfplan-out
-            live/**/.terraform.lock.hcl
-            !live/**/.terragrunt-cache/**
+            ${{ env.SUB_DIR }}/**/.terraform.lock.hcl
+            !${{ env.SUB_DIR }}/**/.terragrunt-cache/**
           include-hidden-files: true
           retention-days: 1
 
@@ -96,9 +96,9 @@ jobs:
       - name: Carica configurazione
         run: |
           grep -Ev '^\s*(#|$)' "config/${{ inputs.environment }}.env" >> "$GITHUB_ENV"
-          P="live/${{ inputs.project }}/${{ inputs.environment }}"
+          P="$SUB_DIR/${{ inputs.project }}/${{ inputs.environment }}"
           if [ "${{ inputs.module }}" != "all" ]; then P="$P/${{ inputs.module }}"; fi
-          echo "SCRIPT_PATH=$P" >> "$GITHUB_ENV"
+          echo "UNIT_PATH=$P" >> "$GITHUB_ENV"
 
       - name: Recupera plan e lock file
         uses: actions/download-artifact@v4
@@ -108,5 +108,5 @@ jobs:
 
       - name: Terragrunt apply (del plan approvato)
         run: |
-          cd "$SCRIPT_PATH"
+          cd "$UNIT_PATH"
           terragrunt run --all --out-dir "$GITHUB_WORKSPACE/$PLAN_DIR" -- apply
