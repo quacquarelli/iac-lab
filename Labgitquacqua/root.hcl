@@ -18,6 +18,10 @@ locals {
   rg_name      = "rg-${local.name_suffix}"
   rg_id        = "/subscriptions/${local.subscription_id}/resourceGroups/${local.rg_name}"
 
+  # Import di risorse create a mano: se nella cartella del modulo esiste imports.hcl,
+  # le sue voci diventano blocchi "import" (vedi generate "imports" sotto).
+  imports = try(read_terragrunt_config("${get_terragrunt_dir()}/imports.hcl").locals.imports, {})
+
   tags = {
     environment = local.env
     project     = local.project
@@ -50,4 +54,15 @@ provider "azapi" {
   skip_provider_registration = true
 }
 EOT
+}
+
+# Blocchi import generati da imports.hcl (solo se il file esiste nella cartella del modulo).
+# Il plan mostra "will be imported"; l'apply, dopo l'approvazione, porta la risorsa nello state.
+generate "imports" {
+  path      = "imports.tf"
+  if_exists = "overwrite_terragrunt"
+  disable   = length(local.imports) == 0
+  contents = join("\n", [
+    for address, id in local.imports : "import {\n  to = ${address}\n  id = \"${id}\"\n}\n"
+  ])
 }
