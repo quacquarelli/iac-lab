@@ -14,8 +14,8 @@ include "root" {
 locals {
   root = include.root.locals
 
-  name     = local.root.rg_name  # rg-<prefisso>-<progetto>-<env>
-  location = local.root.location # regione da config/<env>.env
+  name     = "rg-quacqua-lab-dev"  # rg-<prefisso>-<progetto>-<env>
+  location = "italy north" # regione da config/<env>.env
   tags = merge(local.root.tags, {
     # tag aggiuntivi solo per questa risorsa, es. owner = "<nome>"
   })
