@@ -19,7 +19,7 @@ on:
         description: Modulo
         type: choice
         default: all
-        options: [all, rg-common, kv]
+        options: [all, rg-common]
       operation:
         description: apply = crea/aggiorna, destroy = elimina
         type: choice

@@ -1,4 +1,4 @@
-# Configurazione comune a tutti i moduli: backend dello state e provider.
+# Configurazione comune a tutti i moduli: nomi, backend dello state e provider.
 # Struttura attesa: live/<progetto>/<environment>/<modulo>/terragrunt.hcl
 
 locals {
@@ -8,8 +8,20 @@ locals {
   prefix   = get_env("LAB_PREFIX")
   location = get_env("LAB_LOCATION", "italynorth")
 
-  # Nomi condivisi tra i moduli
-  rg_name = "rg-${local.prefix}-${local.project}-${local.env}"
+  subscription_id = get_env("ARM_SUBSCRIPTION_ID")
+  tenant_id       = get_env("ARM_TENANT_ID")
+
+  # Nomi condivisi tra i moduli: calcolati qui, non letti dagli output di altri moduli
+  name_suffix  = "${local.prefix}-${local.project}-${local.env}" # es. labgitquacqua-demo-dev
+  name_compact = replace(local.name_suffix, "-", "")              # per i nomi senza trattini (storage)
+  rg_name      = "rg-${local.name_suffix}"
+  rg_id        = "/subscriptions/${local.subscription_id}/resourceGroups/${local.rg_name}"
+
+  tags = {
+    environment = local.env
+    project     = local.project
+    managed_by  = "terragrunt"
+  }
 }
 
 remote_state {
@@ -27,33 +39,14 @@ remote_state {
   }
 }
 
-generate "provider" {
-  path      = "provider.tf"
+# Provider azapi: lo usano tutti i moduli AVM. Le credenziali arrivano dalle variabili ARM_*.
+generate "provider_azapi" {
+  path      = "provider_azapi.tf"
   if_exists = "overwrite_terragrunt"
-  contents  = <<EOF
-terraform {
-  required_version = ">= 1.8"
-  required_providers {
-    azurerm = {
-      source  = "hashicorp/azurerm"
-      version = "~> 4.0"
-    }
-  }
+  contents  = <<EOT
+provider "azapi" {
+  # I resource provider si registrano a mano sulla subscription
+  skip_provider_registration = true
 }
-
-provider "azurerm" {
-  features {}
-  # I resource provider si registrano a mano sulla subscription: evita attese e permessi extra
-  resource_provider_registrations = "none"
-}
-EOF
-}
-
-inputs = {
-  location = local.location
-  tags = {
-    environment = local.env
-    project     = local.project
-    managed_by  = "terragrunt"
-  }
+EOT
 }
