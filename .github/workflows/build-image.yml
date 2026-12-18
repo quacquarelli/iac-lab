@@ -1,12 +1,14 @@
 # Costruisce l'immagine con OpenTofu, Terragrunt e Azure CLI e la pubblica su ghcr.io.
+# Parte solo a mano: Actions > Build IaC image > Run workflow.
 name: Build IaC image
 
 on:
-  push:
-    branches: [main]
-    paths: ["docker/**"]
-    tags: ["v*"]            # tag v0.1.0 -> immagine :0.1.0
   workflow_dispatch:
+    inputs:
+      version:
+        description: Versione da assegnare all'immagine (es. 1.0.0). Vuoto = nessuna versione
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -34,7 +36,7 @@ jobs:
         with:
           images: ${{ env.IMAGE }}
           tags: |
-            type=semver,pattern={{version}}
+            type=raw,value=${{ inputs.version }},enable=${{ inputs.version != '' }}
             type=sha,format=short
             type=raw,value=latest,enable={{is_default_branch}}
 

@@ -1,4 +1,5 @@
 # Plan -> approvazione -> Apply con Terragrunt/OpenTofu su Azure.
+# Parte solo a mano: Actions > Terragrunt deploy > Run workflow, scegliendo il branch.
 name: Terragrunt deploy
 
 on:
@@ -46,6 +47,7 @@ jobs:
   plan:
     name: Plan ${{ inputs.environment }} / ${{ inputs.module }} (${{ inputs.operation }})
     runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}-plan   # nessuna approvazione: solo identita' OIDC
     container:
       image: ${{ vars.IAC_IMAGE }}
     steps:
