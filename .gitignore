@@ -1,0 +1,6 @@
+.terragrunt-cache/
+.terraform/
+tfplan-out/
+*.tfplan
+*.tfstate
+*.tfstate.*
