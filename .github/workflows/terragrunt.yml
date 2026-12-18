@@ -55,7 +55,6 @@ jobs:
   plan:
     name: Plan ${{ inputs.environment }} / ${{ inputs.module }} (${{ inputs.operation }})
     runs-on: ubuntu-latest
-    environment: ${{ inputs.environment }}-plan   # nessuna approvazione: solo identita' OIDC
     container:
       image: ${{ vars.IAC_IMAGE }}
     steps:
