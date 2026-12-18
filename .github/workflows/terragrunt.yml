@@ -1,0 +1,110 @@
+# Plan -> approvazione -> Apply con Terragrunt/OpenTofu su Azure.
+name: Terragrunt deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      project:
+        description: Progetto (cartella sotto live/)
+        type: choice
+        default: demo
+        options: [demo]
+      environment:
+        description: Environment
+        type: choice
+        default: dev
+        options: [dev]
+      module:
+        description: Modulo
+        type: choice
+        default: all
+        options: [all, rg-common, kv]
+      operation:
+        description: apply = crea/aggiorna, destroy = elimina
+        type: choice
+        default: apply
+        options: [apply, destroy]
+
+permissions:
+  id-token: write   # login OIDC verso Azure, nessun secret
+  contents: read
+
+concurrency:
+  group: tg-${{ inputs.project }}-${{ inputs.environment }}
+  cancel-in-progress: false
+
+env:
+  TG_TF_PATH: tofu
+  TG_NON_INTERACTIVE: "true"
+  ARM_USE_OIDC: "true"
+  ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+  ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+  ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  PLAN_DIR: tfplan-out
+
+jobs:
+  plan:
+    name: Plan ${{ inputs.environment }} / ${{ inputs.module }} (${{ inputs.operation }})
+    runs-on: ubuntu-latest
+    container:
+      image: ${{ vars.IAC_IMAGE }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Carica configurazione
+        run: |
+          grep -Ev '^\s*(#|$)' "config/${{ inputs.environment }}.env" >> "$GITHUB_ENV"
+          P="live/${{ inputs.project }}/${{ inputs.environment }}"
+          if [ "${{ inputs.module }}" != "all" ]; then P="$P/${{ inputs.module }}"; fi
+          echo "SCRIPT_PATH=$P" >> "$GITHUB_ENV"
+
+      - name: Versioni
+        run: |
+          tofu version
+          terragrunt --version
+
+      - name: Terragrunt plan
+        run: |
+          EXTRA=""
+          if [ "${{ inputs.operation }}" = "destroy" ]; then EXTRA="-destroy"; fi
+          cd "$SCRIPT_PATH"
+          terragrunt run --all --out-dir "$GITHUB_WORKSPACE/$PLAN_DIR" -- plan $EXTRA
+
+      - name: Salva plan e lock file
+        uses: actions/upload-artifact@v4
+        with:
+          name: tfplan-${{ github.run_id }}
+          path: |
+            tfplan-out
+            live/**/.terraform.lock.hcl
+            !live/**/.terragrunt-cache/**
+          include-hidden-files: true
+          retention-days: 1
+
+  apply:
+    name: Apply ${{ inputs.environment }} / ${{ inputs.module }} (${{ inputs.operation }})
+    needs: plan
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}   # qui scatta l'approvazione manuale
+    container:
+      image: ${{ vars.IAC_IMAGE }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Carica configurazione
+        run: |
+          grep -Ev '^\s*(#|$)' "config/${{ inputs.environment }}.env" >> "$GITHUB_ENV"
+          P="live/${{ inputs.project }}/${{ inputs.environment }}"
+          if [ "${{ inputs.module }}" != "all" ]; then P="$P/${{ inputs.module }}"; fi
+          echo "SCRIPT_PATH=$P" >> "$GITHUB_ENV"
+
+      - name: Recupera plan e lock file
+        uses: actions/download-artifact@v4
+        with:
+          name: tfplan-${{ github.run_id }}
+          path: .
+
+      - name: Terragrunt apply (del plan approvato)
+        run: |
+          cd "$SCRIPT_PATH"
+          terragrunt run --all --out-dir "$GITHUB_WORKSPACE/$PLAN_DIR" -- apply
