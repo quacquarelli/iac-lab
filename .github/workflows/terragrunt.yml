@@ -1,0 +1,147 @@
+# Plan -> approvazione -> Apply con Terragrunt/OpenTofu su Azure.
+# Parte solo a mano: Actions > Terragrunt deploy > Run workflow, scegliendo il branch.
+name: Terragrunt deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      project:
+        description: Progetto (cartella sotto la cartella della subscription)
+        type: choice
+        default: demo
+        options: [demo]
+      environment:
+        description: Environment
+        type: choice
+        default: dev
+        options: [dev]
+      module:
+        description: Modulo
+        type: choice
+        default: all
+        options: [all, resource-group]
+      operation:
+        description: apply = crea/aggiorna, destroy = elimina, drift = solo controllo, import = porta nello state una risorsa esistente
+        type: choice
+        default: apply
+        options: [apply, destroy, drift, import]
+      import_address:
+        description: "Solo per import: indirizzo della risorsa nel modulo (es. azurerm_storage_account.this)"
+        type: string
+        required: false
+      import_id:
+        description: "Solo per import: ID Azure della risorsa esistente (/subscriptions/...)"
+        type: string
+        required: false
+
+permissions:
+  id-token: write   # login OIDC verso Azure, nessun secret
+  contents: read
+
+concurrency:
+  group: tg-${{ inputs.project }}-${{ inputs.environment }}
+  cancel-in-progress: false
+
+env:
+  TG_TF_PATH: tofu
+  TG_NON_INTERACTIVE: "true"
+  ARM_USE_OIDC: "true"
+  ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+  ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+  ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+  PLAN_DIR: tfplan-out
+
+jobs:
+  plan:
+    name: Plan ${{ inputs.environment }} / ${{ inputs.module }} (${{ inputs.operation }})
+    runs-on: ubuntu-latest
+    container:
+      image: ${{ vars.IAC_IMAGE }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Carica configurazione
+        run: |
+          grep -Ev '^\s*(#|$)' "config/${{ inputs.environment }}.env" >> "$GITHUB_ENV"
+          P="$SUB_DIR/${{ inputs.project }}/${{ inputs.environment }}"
+          if [ "${{ inputs.module }}" != "all" ]; then P="$P/${{ inputs.module }}"; fi
+          echo "UNIT_PATH=$P" >> "$GITHUB_ENV"
+
+      - name: Prepara import (solo operation = import)
+        if: inputs.operation == 'import'
+        env:
+          IMPORT_ADDRESS: ${{ inputs.import_address }}
+          IMPORT_ID: ${{ inputs.import_id }}
+        run: |
+          if [ "${{ inputs.module }}" = "all" ] || [ -z "$IMPORT_ADDRESS" ] || [ -z "$IMPORT_ID" ]; then
+            echo "Per l'import scegli un modulo preciso e compila import_address e import_id." >&2
+            exit 1
+          fi
+          printf 'locals {\n  imports = {\n    "%s" = "%s"\n  }\n}\n' "$IMPORT_ADDRESS" "$IMPORT_ID" > "$UNIT_PATH/imports.hcl"
+          cat "$UNIT_PATH/imports.hcl"
+
+      - name: Versioni
+        run: |
+          tofu version
+          terragrunt --version
+
+      - name: Terragrunt plan
+        run: |
+          EXTRA=""
+          if [ "${{ inputs.operation }}" = "destroy" ]; then EXTRA="-destroy"; fi
+          if [ "${{ inputs.operation }}" = "drift" ]; then EXTRA="-refresh-only"; fi
+          cd "$UNIT_PATH"
+          terragrunt run --all --out-dir "$GITHUB_WORKSPACE/$PLAN_DIR" -- plan $EXTRA
+
+      - name: Salva plan e lock file
+        uses: actions/upload-artifact@v4
+        with:
+          name: tfplan-${{ github.run_id }}
+          path: |
+            tfplan-out
+            ${{ env.SUB_DIR }}/**/.terraform.lock.hcl
+            !${{ env.SUB_DIR }}/**/.terragrunt-cache/**
+          include-hidden-files: true
+          retention-days: 1
+
+  apply:
+    name: Apply ${{ inputs.environment }} / ${{ inputs.module }} (${{ inputs.operation }})
+    needs: plan
+    if: inputs.operation != 'drift'   # il controllo drift non applica niente
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}   # qui scatta l'approvazione manuale
+    container:
+      image: ${{ vars.IAC_IMAGE }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Carica configurazione
+        run: |
+          grep -Ev '^\s*(#|$)' "config/${{ inputs.environment }}.env" >> "$GITHUB_ENV"
+          P="$SUB_DIR/${{ inputs.project }}/${{ inputs.environment }}"
+          if [ "${{ inputs.module }}" != "all" ]; then P="$P/${{ inputs.module }}"; fi
+          echo "UNIT_PATH=$P" >> "$GITHUB_ENV"
+
+      - name: Prepara import (solo operation = import)
+        if: inputs.operation == 'import'
+        env:
+          IMPORT_ADDRESS: ${{ inputs.import_address }}
+          IMPORT_ID: ${{ inputs.import_id }}
+        run: |
+          if [ "${{ inputs.module }}" = "all" ] || [ -z "$IMPORT_ADDRESS" ] || [ -z "$IMPORT_ID" ]; then
+            echo "Per l'import scegli un modulo preciso e compila import_address e import_id." >&2
+            exit 1
+          fi
+          printf 'locals {\n  imports = {\n    "%s" = "%s"\n  }\n}\n' "$IMPORT_ADDRESS" "$IMPORT_ID" > "$UNIT_PATH/imports.hcl"
+          cat "$UNIT_PATH/imports.hcl"
+
+      - name: Recupera plan e lock file
+        uses: actions/download-artifact@v4
+        with:
+          name: tfplan-${{ github.run_id }}
+          path: .
+
+      - name: Terragrunt apply (del plan approvato)
+        run: |
+          cd "$UNIT_PATH"
+          terragrunt run --all --out-dir "$GITHUB_WORKSPACE/$PLAN_DIR" -- apply

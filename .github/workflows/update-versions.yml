@@ -1,0 +1,54 @@
+# Controlla le ultime versioni di OpenTofu e Terragrunt.
+# Se sono cambiate, aggiorna docker/Dockerfile e apre una pull request verso main.
+# Parte solo a mano: Actions > Update IaC tool versions > Run workflow.
+name: Update IaC tool versions
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write           # creare il branch e fare push
+  pull-requests: write      # aprire la pull request
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Leggi le ultime versioni pubblicate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TOFU=$(gh api repos/opentofu/opentofu/releases/latest --jq .tag_name | sed 's/^v//')
+          TG=$(gh api repos/gruntwork-io/terragrunt/releases/latest --jq .tag_name | sed 's/^v//')
+          echo "TOFU=$TOFU" >> "$GITHUB_ENV"
+          echo "TG=$TG" >> "$GITHUB_ENV"
+          echo "Ultime versioni: OpenTofu $TOFU, Terragrunt $TG"
+
+      - name: Aggiorna il Dockerfile
+        run: |
+          sed -i "s/^ARG TOFU_VERSION=.*/ARG TOFU_VERSION=${TOFU}/" docker/Dockerfile
+          sed -i "s/^ARG TERRAGRUNT_VERSION=.*/ARG TERRAGRUNT_VERSION=${TG}/" docker/Dockerfile
+          git diff
+
+      - name: Apri o aggiorna la pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet; then
+            echo "Versioni già aggiornate, niente da fare."
+            exit 0
+          fi
+          BRANCH=chore/update-iac-tools
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git commit -am "Aggiorna OpenTofu a ${TOFU} e Terragrunt a ${TG}"
+          git push --force origin "$BRANCH"
+          OPEN=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[].number')
+          if [ -z "$OPEN" ]; then
+            gh pr create --base main --head "$BRANCH" \
+              --title "Aggiorna OpenTofu a ${TOFU} e Terragrunt a ${TG}" \
+              --body "Aggiornamento automatico delle versioni in docker/Dockerfile. Dopo il merge, lancia a mano Build IaC image per ricostruire l'immagine."
+          fi
