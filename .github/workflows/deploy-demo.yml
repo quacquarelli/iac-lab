@@ -40,6 +40,7 @@ on:
 permissions:
   id-token: write   # login OIDC verso Azure, nessun secret
   contents: read
+  actions: read     # lettura delle impostazioni degli environment (controllo protezione)
 
 concurrency:
   group: ${{ github.workflow }}-${{ inputs.environment }}
@@ -64,6 +65,22 @@ jobs:
     container:
       image: ${{ vars.IAC_IMAGE }}
     steps:
+      - name: Controlla che l'environment sia protetto
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENV_NAME: ${{ inputs.environment }}
+        run: |
+          URL="https://api.github.com/repos/${{ github.repository }}/environments/$ENV_NAME"
+          CODE=$(curl -s -o env.json -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$URL")
+          if [ "$CODE" != "200" ]; then
+            echo "L'environment '$ENV_NAME' non esiste: crealo in Settings > Environments con Required reviewers." >&2
+            exit 1
+          fi
+          if ! grep -q '"type": *"required_reviewers"' env.json; then
+            echo "L'environment '$ENV_NAME' non ha Required reviewers: l'apply partirebbe senza approvazione." >&2
+            exit 1
+          fi
+          echo "Environment '$ENV_NAME' protetto da Required reviewers."
       - uses: actions/checkout@v4
 
       - name: Cartella da lanciare
