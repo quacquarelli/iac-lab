@@ -1,20 +1,23 @@
 # Plan -> approvazione -> Apply con Terragrunt/OpenTofu su Azure.
-# Parte solo a mano: Actions > Terragrunt deploy > Run workflow, scegliendo il branch.
-name: Terragrunt deploy
+# Parte solo a mano: Actions > Deploy demo > Run workflow, scegliendo il branch.
+#
+# ! ================================================================
+# ! NUOVO PROGETTO: copia questo file come deploy-<progetto>.yml e
+# ! cambia SOLO le righe marcate con "# ! PROGETTO" (sono due).
+# ! NUOVO ENVIRONMENT: aggiungilo alla riga marcata "# ! ENVIRONMENT"
+# ! (servono anche config/<env>.env e l'environment GitHub <env>).
+# ! ================================================================
+name: Deploy demo   # ! PROGETTO: nome mostrato in Actions
+run-name: ${{ github.workflow }} / ${{ inputs.environment }} / ${{ inputs.module }} / ${{ inputs.operation }}
 
 on:
   workflow_dispatch:
     inputs:
-      project:
-        description: Progetto (cartella sotto la cartella della subscription)
-        type: choice
-        default: demo
-        options: [demo]
       environment:
         description: Environment
         type: choice
         default: dev
-        options: [dev]
+        options: [dev]   # ! ENVIRONMENT: es. [dev, cert, prod]
       module:
         description: Modulo
         type: choice
@@ -39,10 +42,11 @@ permissions:
   contents: read
 
 concurrency:
-  group: tg-${{ inputs.project }}-${{ inputs.environment }}
+  group: ${{ github.workflow }}-${{ inputs.environment }}
   cancel-in-progress: false
 
 env:
+  PROJECT: demo   # ! PROGETTO: cartella del progetto sotto la cartella della subscription
   TG_TF_PATH: tofu
   TG_NON_INTERACTIVE: "true"
   ARM_USE_OIDC: "true"
@@ -55,6 +59,7 @@ jobs:
   plan:
     name: Plan ${{ inputs.environment }} / ${{ inputs.module }} (${{ inputs.operation }})
     runs-on: ubuntu-latest
+    # nessun environment: l'identita' OIDC e' unica per repo (subject repo:<owner>/<repo>)
     container:
       image: ${{ vars.IAC_IMAGE }}
     steps:
@@ -64,7 +69,7 @@ jobs:
         run: |
           grep -Ev '^\s*(#|$)' "config/${{ inputs.environment }}.env" >> "$GITHUB_ENV"
           . "config/${{ inputs.environment }}.env"
-          P="$SUB_DIR/${{ inputs.project }}/${{ inputs.environment }}"
+          P="$SUB_DIR/$PROJECT/${{ inputs.environment }}"
           if [ "${{ inputs.module }}" != "all" ]; then P="$P/${{ inputs.module }}"; fi
           echo "UNIT_PATH=$P" >> "$GITHUB_ENV"
 
@@ -120,7 +125,7 @@ jobs:
         run: |
           grep -Ev '^\s*(#|$)' "config/${{ inputs.environment }}.env" >> "$GITHUB_ENV"
           . "config/${{ inputs.environment }}.env"
-          P="$SUB_DIR/${{ inputs.project }}/${{ inputs.environment }}"
+          P="$SUB_DIR/$PROJECT/${{ inputs.environment }}"
           if [ "${{ inputs.module }}" != "all" ]; then P="$P/${{ inputs.module }}"; fi
           echo "UNIT_PATH=$P" >> "$GITHUB_ENV"
 
