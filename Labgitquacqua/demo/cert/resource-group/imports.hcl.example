@@ -1,0 +1,11 @@
+# ESEMPIO - importare nello state un resource group creato a mano.
+# 1. Rinomina questo file in imports.hcl, nella cartella del modulo.
+# 2. Nei locals del terragrunt.hcl metti gli stessi valori della risorsa esistente (nome, regione, tag).
+# 3. Lancia la pipeline con operation = apply: il plan deve dire "1 to import" e, idealmente, 0 modifiche.
+# 4. Dopo l'apply la risorsa e' gestita da Terragrunt: cancella imports.hcl.
+locals {
+  imports = {
+    # indirizzo della risorsa dentro il modulo = ID Azure della risorsa esistente
+    "azapi_resource.this[0]" = "/subscriptions/<subscription-id>/resourceGroups/<nome-resource-group>"
+  }
+}
