@@ -63,6 +63,7 @@ jobs:
       - name: Carica configurazione
         run: |
           grep -Ev '^\s*(#|$)' "config/${{ inputs.environment }}.env" >> "$GITHUB_ENV"
+          . "config/${{ inputs.environment }}.env"
           P="$SUB_DIR/${{ inputs.project }}/${{ inputs.environment }}"
           if [ "${{ inputs.module }}" != "all" ]; then P="$P/${{ inputs.module }}"; fi
           echo "UNIT_PATH=$P" >> "$GITHUB_ENV"
@@ -118,6 +119,7 @@ jobs:
       - name: Carica configurazione
         run: |
           grep -Ev '^\s*(#|$)' "config/${{ inputs.environment }}.env" >> "$GITHUB_ENV"
+          . "config/${{ inputs.environment }}.env"
           P="$SUB_DIR/${{ inputs.project }}/${{ inputs.environment }}"
           if [ "${{ inputs.module }}" != "all" ]; then P="$P/${{ inputs.module }}"; fi
           echo "UNIT_PATH=$P" >> "$GITHUB_ENV"
