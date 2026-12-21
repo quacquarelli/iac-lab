@@ -3,11 +3,22 @@
 # (questa cartella ha il nome della subscription Azure: un root.hcl per subscription)
 
 locals {
-  parts    = split("/", path_relative_to_include())
-  project  = local.parts[0]
-  env      = local.parts[1]
-  prefix   = get_env("LAB_PREFIX")
-  location = get_env("LAB_LOCATION", "italynorth")
+  # ! ================================================================
+  # ! SUBSCRIPTION: valori di questa subscription, validi per tutti i
+  # ! progetti e gli environment sotto questa cartella.
+  # ! ================================================================
+  prefix   = "labgitquacqua" # prefisso dei nomi: solo minuscole e numeri
+  location = "italynorth"    # regione di default
+  state = {                  # storage dello state, creato a mano nella subscription
+    resource_group_name  = "rg-labgitquacqua-tfstate"
+    storage_account_name = "stlabgitquacquatf"
+    container_name       = "tfstate"
+  }
+
+  # Progetto ed environment ricavati dal percorso: <progetto>/<environment>/<modulo>
+  parts   = split("/", path_relative_to_include())
+  project = local.parts[0]
+  env     = local.parts[1]
 
   subscription_id = get_env("ARM_SUBSCRIPTION_ID")
   tenant_id       = get_env("ARM_TENANT_ID")
@@ -36,9 +47,9 @@ remote_state {
     if_exists = "overwrite_terragrunt"
   }
   config = {
-    resource_group_name  = get_env("STATE_RG")
-    storage_account_name = get_env("STATE_SA")
-    container_name       = "tfstate"
+    resource_group_name  = local.state.resource_group_name
+    storage_account_name = local.state.storage_account_name
+    container_name       = local.state.container_name
     key                  = "${path_relative_to_include()}/terraform.tfstate"
     use_azuread_auth     = true
   }

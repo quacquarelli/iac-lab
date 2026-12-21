@@ -3,9 +3,9 @@
 #
 # ! ================================================================
 # ! NUOVO PROGETTO: copia questo file come deploy-<progetto>.yml e
-# ! cambia SOLO le righe marcate con "# ! PROGETTO" (sono due).
+# ! cambia SOLO le righe marcate con "# ! PROGETTO" (sono tre).
 # ! NUOVO ENVIRONMENT: aggiungilo alla riga marcata "# ! ENVIRONMENT"
-# ! (servono anche config/<env>.env e l'environment GitHub <env>).
+# ! (servono anche la cartella <progetto>/<env>/ e l'environment GitHub <env>).
 # ! ================================================================
 name: Deploy demo   # ! PROGETTO: nome mostrato in Actions
 run-name: ${{ github.workflow }} / ${{ inputs.environment }} / ${{ inputs.module }} / ${{ inputs.operation }}
@@ -17,7 +17,7 @@ on:
         description: Environment
         type: choice
         default: dev
-        options: [dev,prod]   # ! ENVIRONMENT: es. [dev, cert, prod]
+        options: [dev, prod]   # ! ENVIRONMENT: es. [dev, cert, prod]
       module:
         description: Modulo
         type: choice
@@ -46,7 +46,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  PROJECT: demo   # ! PROGETTO: cartella del progetto sotto la cartella della subscription
+  SUB_DIR: Labgitquacqua   # ! PROGETTO: cartella della subscription (contiene root.hcl)
+  PROJECT: demo            # ! PROGETTO: cartella del progetto sotto la subscription
   TG_TF_PATH: tofu
   TG_NON_INTERACTIVE: "true"
   ARM_USE_OIDC: "true"
@@ -65,10 +66,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Carica configurazione
+      - name: Cartella da lanciare
         run: |
-          grep -Ev '^\s*(#|$)' "config/${{ inputs.environment }}.env" >> "$GITHUB_ENV"
-          . "config/${{ inputs.environment }}.env"
           P="$SUB_DIR/$PROJECT/${{ inputs.environment }}"
           if [ "${{ inputs.module }}" != "all" ]; then P="$P/${{ inputs.module }}"; fi
           echo "UNIT_PATH=$P" >> "$GITHUB_ENV"
@@ -121,10 +120,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Carica configurazione
+      - name: Cartella da lanciare
         run: |
-          grep -Ev '^\s*(#|$)' "config/${{ inputs.environment }}.env" >> "$GITHUB_ENV"
-          . "config/${{ inputs.environment }}.env"
           P="$SUB_DIR/$PROJECT/${{ inputs.environment }}"
           if [ "${{ inputs.module }}" != "all" ]; then P="$P/${{ inputs.module }}"; fi
           echo "UNIT_PATH=$P" >> "$GITHUB_ENV"
