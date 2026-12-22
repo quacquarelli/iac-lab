@@ -2,10 +2,15 @@
 # Parte solo a mano: Actions > Deploy demo > Run workflow, scegliendo il branch.
 #
 # ! ================================================================
-# ! NUOVO PROGETTO: copia questo file come deploy-<progetto>.yml e
-# ! cambia SOLO le righe marcate con "# ! PROGETTO" (sono tre).
+# ! NUOVO PROGETTO: copia questo file come deploy-<progetto>.yml,
+# ! cambia SOLO le righe marcate con "# ! PROGETTO" (sono tre) e crea
+# ! su GitHub l'environment <progetto> con Required reviewers.
 # ! NUOVO ENVIRONMENT: aggiungilo alla riga marcata "# ! ENVIRONMENT"
-# ! (servono anche la cartella <progetto>/<env>/ e l'environment GitHub <env>).
+# ! e crea la cartella <progetto>/<env>/.
+#
+# L'apply NON parte mai da solo: aspetta sempre l'approvazione sull'environment
+# GitHub del progetto. Se l'environment non esiste o non ha Required reviewers,
+# il run si ferma prima del plan.
 # ! ================================================================
 name: Deploy demo   # ! PROGETTO: nome mostrato in Actions
 run-name: ${{ github.workflow }} / ${{ inputs.environment }} / ${{ inputs.module }} / ${{ inputs.operation }}
@@ -17,7 +22,7 @@ on:
         description: Environment
         type: choice
         default: dev
-        options: [dev, prod, cert]   # ! ENVIRONMENT: es. [dev, cert, prod]
+        options: [dev, prod]   # ! ENVIRONMENT: es. [dev, cert, prod]
       module:
         description: Modulo
         type: choice
@@ -62,25 +67,39 @@ jobs:
     name: Plan ${{ inputs.environment }} / ${{ inputs.module }} (${{ inputs.operation }})
     runs-on: ubuntu-latest
     # nessun environment: l'identita' OIDC e' unica per repo (subject repo:<owner>/<repo>)
+    outputs:
+      gh_env: ${{ steps.guard.outputs.gh_env }}   # environment GitHub usato dall'apply
     container:
       image: ${{ vars.IAC_IMAGE }}
     steps:
-      - name: Controlla che l'environment sia protetto
+      # Controlli prima di tutto, cosi' il job di apply non parte mai senza approvazione:
+      # - l'environment GitHub del progetto deve esistere e avere Required reviewers
+      #   (GitHub crea da solo, senza protezioni, un environment che non esiste);
+      # - prod si lancia solo dal branch main.
+      - name: Controlla approvazione e branch
+        id: guard
         env:
           GH_TOKEN: ${{ github.token }}
-          ENV_NAME: ${{ inputs.environment }}
+          TARGET_ENV: ${{ inputs.environment }}
         run: |
-          URL="https://api.github.com/repos/${{ github.repository }}/environments/$ENV_NAME"
+          GH_ENV="$PROJECT"
+          if [ "$TARGET_ENV" = "prod" ] && [ "${{ github.ref }}" != "refs/heads/main" ]; then
+            echo "prod si lancia solo dal branch main (questo run parte da ${{ github.ref_name }})." >&2
+            exit 1
+          fi
+          URL="https://api.github.com/repos/${{ github.repository }}/environments/$GH_ENV"
           CODE=$(curl -s -o env.json -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$URL")
           if [ "$CODE" != "200" ]; then
-            echo "L'environment '$ENV_NAME' non esiste: crealo in Settings > Environments con Required reviewers." >&2
+            echo "L'environment GitHub '$GH_ENV' non esiste: crealo in Settings > Environments con Required reviewers." >&2
             exit 1
           fi
           if ! grep -q '"type": *"required_reviewers"' env.json; then
-            echo "L'environment '$ENV_NAME' non ha Required reviewers: l'apply partirebbe senza approvazione." >&2
+            echo "L'environment GitHub '$GH_ENV' non ha Required reviewers: l'apply partirebbe senza approvazione." >&2
             exit 1
           fi
-          echo "Environment '$ENV_NAME' protetto da Required reviewers."
+          echo "Approvazione richiesta dall'environment GitHub '$GH_ENV'."
+          echo "gh_env=$GH_ENV" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v4
 
       - name: Cartella da lanciare
@@ -129,9 +148,10 @@ jobs:
   apply:
     name: Apply ${{ inputs.environment }} / ${{ inputs.module }} (${{ inputs.operation }})
     needs: plan
-    if: inputs.operation != 'drift'   # il controllo drift non applica niente
+    # il controllo drift non applica niente; senza environment GitHub non si parte
+    if: inputs.operation != 'drift' && needs.plan.outputs.gh_env != ''
     runs-on: ubuntu-latest
-    environment: ${{ inputs.environment }}   # qui scatta l'approvazione manuale
+    environment: ${{ needs.plan.outputs.gh_env }}   # qui scatta l'approvazione manuale del progetto
     container:
       image: ${{ vars.IAC_IMAGE }}
     steps:
