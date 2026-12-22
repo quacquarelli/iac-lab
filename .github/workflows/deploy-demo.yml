@@ -22,7 +22,7 @@ on:
         description: Environment
         type: choice
         default: dev
-        options: [dev, prod]   # ! ENVIRONMENT: es. [dev, cert, prod]
+        options: [dev, prod, cert]   # ! ENVIRONMENT: es. [dev, cert, prod]
       module:
         description: Modulo
         type: choice
