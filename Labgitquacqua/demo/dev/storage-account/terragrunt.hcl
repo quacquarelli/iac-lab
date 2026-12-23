@@ -14,7 +14,7 @@ include "root" {
 dependency "resource_group" {
   config_path = "${get_terragrunt_dir()}/../resource-group"
 
-  # Valori finti solo per init/validate. Al plan servono gli output veri:
+  # Valori finti solo per init/validate/plan. Al plan servono gli output veri:
   # se il resource group non e' ancora stato applicato, il plan si ferma
   # invece di salvare un piano con valori finti.
   mock_outputs = {

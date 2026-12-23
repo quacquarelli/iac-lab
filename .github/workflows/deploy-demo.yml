@@ -31,7 +31,7 @@ on:
         description: Modulo
         type: choice
         default: all
-        options: [all, resource-group, storage-account]
+        options: [all, resource-group, storage-account, network, vm]
       operation:
         description: apply = crea/aggiorna, destroy = elimina, drift = solo controllo, import = porta nello state una risorsa esistente
         type: choice
