@@ -22,7 +22,7 @@ dependency "resource_group" {
     name        = "mock"
     location    = "italynorth"
   }
-  mock_outputs_allowed_terraform_commands = ["init", "validate"]
+    mock_outputs_allowed_terraform_commands = ["init", "validate", "plan"]
 }
 
 # Variabili della risorsa: si cambiano qui.

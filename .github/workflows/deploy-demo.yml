@@ -1,6 +1,5 @@
 # Plan -> approvazione -> Apply con Terragrunt/OpenTofu su Azure.
 # Parte solo a mano: Actions > Deploy demo > Run workflow, scegliendo il branch.
-#
 # ! ================================================================
 # ! NUOVO PROGETTO: copia questo file come deploy-<progetto>.yml,
 # ! cambia SOLO le righe marcate con "# ! PROGETTO" (sono tre) e crea
@@ -11,7 +10,12 @@
 # L'apply NON parte mai da solo: aspetta sempre l'approvazione sull'environment
 # GitHub del progetto. Se l'environment non esiste o non ha Required reviewers,
 # il run si ferma prima del plan.
+# Il plan serve da verifica (con i mock_outputs per le risorse che
+# dipendono da altre non ancora create); l'apply rifa' il plan modulo per modulo,
+# in ordine di dipendenza, con i valori veri, e lo esegue. Cosi' un ambiente nuovo
+# con piu' risorse collegate si crea in un solo run.
 # ! ================================================================
+
 name: Deploy demo   # ! PROGETTO: nome mostrato in Actions
 run-name: ${{ github.workflow }} / ${{ inputs.environment }} / ${{ inputs.module }} / ${{ inputs.operation }}
 
@@ -34,7 +38,7 @@ on:
         default: apply
         options: [apply, destroy, drift, import]
       import_address:
-        description: "Solo per import: indirizzo della risorsa nel modulo (es. azurerm_storage_account.this)"
+        description: "Solo per import: indirizzo della risorsa nel modulo (es. azapi_resource.this)"
         type: string
         required: false
       import_id:
@@ -60,7 +64,6 @@ env:
   ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
   ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
   ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-  PLAN_DIR: tfplan-out
 
 jobs:
   plan:
@@ -100,7 +103,7 @@ jobs:
           echo "Approvazione richiesta dall'environment GitHub '$GH_ENV'."
           echo "gh_env=$GH_ENV" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Cartella da lanciare
         run: |
@@ -132,18 +135,7 @@ jobs:
           if [ "${{ inputs.operation }}" = "destroy" ]; then EXTRA="-destroy"; fi
           if [ "${{ inputs.operation }}" = "drift" ]; then EXTRA="-refresh-only"; fi
           cd "$UNIT_PATH"
-          terragrunt run --all --out-dir "$GITHUB_WORKSPACE/$PLAN_DIR" -- plan $EXTRA
-
-      - name: Salva plan e lock file
-        uses: actions/upload-artifact@v4
-        with:
-          name: tfplan-${{ github.run_id }}
-          path: |
-            tfplan-out
-            ${{ env.SUB_DIR }}/**/.terraform.lock.hcl
-            !${{ env.SUB_DIR }}/**/.terragrunt-cache/**
-          include-hidden-files: true
-          retention-days: 1
+          terragrunt run --all -- plan $EXTRA
 
   apply:
     name: Apply ${{ inputs.environment }} / ${{ inputs.module }} (${{ inputs.operation }})
@@ -176,13 +168,11 @@ jobs:
           printf 'locals {\n  imports = {\n    "%s" = "%s"\n  }\n}\n' "$IMPORT_ADDRESS" "$IMPORT_ID" > "$UNIT_PATH/imports.hcl"
           cat "$UNIT_PATH/imports.hcl"
 
-      - name: Recupera plan e lock file
-        uses: actions/download-artifact@v4
-        with:
-          name: tfplan-${{ github.run_id }}
-          path: .
-
-      - name: Terragrunt apply (del plan approvato)
+      - name: Terragrunt apply (o destroy) dopo l'approvazione
         run: |
           cd "$UNIT_PATH"
-          terragrunt run --all --out-dir "$GITHUB_WORKSPACE/$PLAN_DIR" -- apply
+          if [ "${{ inputs.operation }}" = "destroy" ]; then
+            terragrunt run --all -- destroy   # ordine inverso: prima chi dipende, poi le dipendenze
+          else
+            terragrunt run --all -- apply     # ordine delle dipendenze, con gli output veri
+          fi

@@ -22,14 +22,14 @@ dependency "resource_group" {
     name        = "mock"
     location    = "italynorth"
   }
-  mock_outputs_allowed_terraform_commands = ["init", "validate"]
+    mock_outputs_allowed_terraform_commands = ["init", "validate", "plan"]
 }
 
 # Variabili della risorsa: si cambiano qui.
 locals {
   root = include.root.locals
 
-  name = "stquacqualabdev" # 3-24 caratteri, minuscole e numeri, univoco in Azure
+  name = "stquacqualabcer" # 3-24 caratteri, minuscole e numeri, univoco in Azure
   tags = merge(local.root.tags, {
     # tag aggiuntivi solo per questa risorsa
   })
