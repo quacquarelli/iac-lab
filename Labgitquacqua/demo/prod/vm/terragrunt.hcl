@@ -45,7 +45,7 @@ locals {
   root = include.root.locals
 
   name     = "vm-quacqua-lab-prod"
-  size     = "Standard_B1s" # 1 vCPU, 1 GB RAM: inclusa nell'offerta gratuita (750 ore/mese)
+  size     = "Standard_D2als_v7" # 1 vCPU, 1 GB RAM: inclusa nell'offerta gratuita (750 ore/mese)
   username = "labadmin"
   # La password NON e' nel codice: arriva dal secret GitHub VM_ADMIN_PASSWORD,
   # che il workflow passa come variabile d'ambiente. Se manca, Terragrunt si ferma.
