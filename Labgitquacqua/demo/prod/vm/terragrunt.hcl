@@ -3,6 +3,10 @@
 # Nessun IP pubblico: il login si fa dalla Serial console del portale (boot diagnostics attivo).
 terraform {
   source = "git::https://github.com/Azure/terraform-azurerm-avm-res-compute-virtualmachine.git//?ref=v0.23.0"
+  before_hook "rimuovi_import_migrazione" {
+    commands = ["init", "validate", "plan", "apply", "destroy"]
+    execute  = ["sed", "-i", "/^import {/,/^}/d", "main.authentication.tf"]
+  }
 }
 
 include "root" {

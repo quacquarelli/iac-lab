@@ -66,6 +66,21 @@ provider "azapi" {
 }
 EOT
 }
+# Provider azurerm: per i moduli basati su azurerm (moduli interni, AVM meno recenti).
+# Le credenziali arrivano dalle stesse variabili ARM_* del workflow (OIDC).
+generate "provider_azurerm" {
+  path      = "provider_azurerm.tf"
+  if_exists = "overwrite_terragrunt"
+  contents  = <<EOT
+provider "azurerm" {
+  features {}
+  # I resource provider si registrano a mano sulla subscription
+  resource_provider_registrations = "none"
+  # Accesso ai dati degli storage con Entra ID (le chiavi di accesso sono disattivate)
+  storage_use_azuread = true
+}
+EOT
+}
 
 # Blocchi import generati da imports.hcl (solo se il file esiste nella cartella del modulo).
 # Il plan mostra "will be imported"; l'apply, dopo l'approvazione, porta la risorsa nello state.
