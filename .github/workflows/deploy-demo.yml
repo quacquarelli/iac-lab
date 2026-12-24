@@ -64,6 +64,7 @@ env:
   ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
   ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
   ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+  VM_ADMIN_PASSWORD: ${{ secrets.VM_ADMIN_PASSWORD }}   # password admin delle VM (letta dal modulo vm)
 
 jobs:
   plan:
