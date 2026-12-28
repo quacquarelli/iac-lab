@@ -1,0 +1,165 @@
+# Export di risorse Azure esistenti (create a mano) in codice Terraform + blocchi import.
+# Parte solo a mano: Actions > Export Azure > Run workflow.
+# Risultato: una pull request con il codice in <SUB_DIR>/<target>/, pronto per Terragrunt.
+# Dopo il merge, l'import nello state si fa con il workflow di deploy del progetto (operation = apply).
+#
+# ! ================================================================
+# ! NUOVO CLIENTE: cambia SUB_DIR (cartella della subscription).
+# ! ================================================================
+name: Export Azure
+run-name: Export / ${{ inputs.scope }} / ${{ inputs.value }} -> ${{ inputs.target }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: Cosa esportare
+        type: choice
+        default: resource-group
+        options: [resource-group, query]
+      value:
+        description: "Nome del resource group, oppure filtro Azure Resource Graph (es. resourceGroup =~ 'rg-x' and type contains 'Microsoft.Network')"
+        type: string
+        required: true
+      target:
+        description: "Cartella di destinazione sotto la subscription: <progetto>/<env>/<modulo> (es. demo/dev/manual)"
+        type: string
+        required: true
+      provider:
+        description: Provider del codice generato
+        type: choice
+        default: azurerm
+        options: [azurerm, azapi]
+
+permissions:
+  id-token: write        # login OIDC verso Azure
+  contents: write        # push del branch con il codice esportato
+  pull-requests: write   # apertura della pull request
+
+env:
+  SUB_DIR: Labgitquacqua   # ! NUOVO CLIENTE: cartella della subscription (contiene root.hcl)
+  AZTFEXPORT_VERSION: v0.21.1
+  ARM_USE_OIDC: "true"
+  ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+  ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+  ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+jobs:
+  export:
+    name: Export ${{ inputs.value }}
+    runs-on: ubuntu-latest   # niente container: aztfexport vuole l'eseguibile terraform
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Controlla la cartella di destinazione
+        env:
+          TARGET: ${{ inputs.target }}
+        run: |
+          if ! echo "$TARGET" | grep -Eq '^[a-z0-9-]+/[a-z0-9-]+/[a-z0-9-]+$'; then
+            echo "target deve essere <progetto>/<env>/<modulo>, solo minuscole, numeri e trattini." >&2
+            exit 1
+          fi
+          if [ -e "$SUB_DIR/$TARGET" ]; then
+            echo "La cartella $SUB_DIR/$TARGET esiste gia': scegli un altro modulo." >&2
+            exit 1
+          fi
+          echo "OUT=$SUB_DIR/$TARGET" >> "$GITHUB_ENV"
+
+      # aztfexport importa le risorse in uno state temporaneo per leggerle,
+      # e per farlo usa terraform (il codice generato funziona anche con OpenTofu).
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+
+      - name: Installa aztfexport
+        run: |
+          go install "github.com/Azure/aztfexport@${AZTFEXPORT_VERSION}"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: Export
+        env:
+          SCOPE: ${{ inputs.scope }}
+          VALUE: ${{ inputs.value }}
+          PROVIDER: ${{ inputs.provider }}
+        run: |
+          mkdir -p "$OUT"
+          cd "$OUT"
+          # --hcl-only: solo il codice, nessuno state locale
+          # --generate-import-block: import.tf con un blocco "import" per ogni risorsa
+          OPTS="--non-interactive --plain-ui --hcl-only --generate-import-block --provider-name $PROVIDER"
+          if [ "$SCOPE" = "resource-group" ]; then
+            aztfexport resource-group $OPTS "$VALUE"
+          else
+            aztfexport query $OPTS --include-resource-group "$VALUE"
+          fi
+          ls -la
+
+      - name: Adatta il codice a Terragrunt
+        run: |
+          cd "$OUT"
+          # I blocchi provider li genera root.hcl: qui si tolgono per non averli doppi.
+          # Restano il blocco terraform (required_providers) e il resto del codice.
+          for f in *.tf; do sed -i '/^provider "/,/^}/d' "$f"; done
+
+          # Repository pubblico: gli ID di subscription e tenant non vanno committati.
+          # Nel codice diventano variabili, valorizzate da root.hcl al momento del run;
+          # nei file di servizio (mapping, risorse saltate) diventano segnaposto.
+          for f in *.tf; do
+            sed -i "s/$ARM_SUBSCRIPTION_ID/\${var.subscription_id}/Ig; s/$ARM_TENANT_ID/\${var.tenant_id}/Ig" "$f"
+          done
+          for f in *.json *.txt; do
+            [ -f "$f" ] && sed -i "s/$ARM_SUBSCRIPTION_ID/<subscription-id>/Ig; s/$ARM_TENANT_ID/<tenant-id>/Ig" "$f"
+          done
+          cat > variables_export.tf <<'TF'
+          variable "subscription_id" {
+            type = string
+          }
+          variable "tenant_id" {
+            type = string
+          }
+          TF
+
+          cat > terragrunt.hcl <<'HCL'
+          # Codice generato da aztfexport (workflow Export Azure).
+          # Backend dello state e provider arrivano da root.hcl.
+          # Primo apply: i blocchi in import.tf portano le risorse nello state senza ricrearle.
+          # Dopo l'import, import.tf si puo' cancellare.
+          include "root" {
+            path   = find_in_parent_folders("root.hcl")
+            expose = true
+          }
+
+          # ID di subscription e tenant dai secret (via root.hcl), non scritti nel codice
+          inputs = {
+            subscription_id = include.root.locals.subscription_id
+            tenant_id       = include.root.locals.tenant_id
+          }
+          HCL
+
+          if grep -rqiE "$ARM_SUBSCRIPTION_ID|$ARM_TENANT_ID" .; then
+            echo "Sono rimasti ID di subscription o tenant nei file: export interrotto." >&2
+            exit 1
+          fi
+          echo "--- risorse saltate (non supportate o escluse) ---"
+          cat aztfexportSkippedResources.txt 2>/dev/null || echo "nessuna"
+
+      - name: Apri la pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ inputs.target }}
+          VALUE: ${{ inputs.value }}
+        run: |
+          BRANCH="export/$(echo "$TARGET" | tr '/' '-')-${{ github.run_id }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git add "$OUT"
+          git commit -m "Export Azure: $VALUE -> $OUT"
+          git push origin "$BRANCH"
+          gh pr create --base main --head "$BRANCH" \
+            --title "Export Azure: $VALUE" \
+            --body "Codice generato da aztfexport in \`$OUT\`. Controlla il codice e \`aztfexportSkippedResources.txt\`, aggiungi il modulo alle opzioni del workflow di deploy, fai il merge e lancia il deploy con operation = apply: il plan deve dire solo \"to import\"."
