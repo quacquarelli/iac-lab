@@ -109,6 +109,19 @@ jobs:
           # File rimasti vuoti (es. provider.tf) non servono.
           for f in *.tf; do [ -s "$f" ] && grep -q '[^[:space:]]' "$f" || rm -f "$f"; done
 
+          # root.hcl configura sia azurerm sia azapi. Se il codice esportato non dichiara azapi,
+          # OpenTofu lo cercherebbe come hashicorp/azapi (che non esiste): si indica azure/azapi.
+          if ! grep -qs 'azure/azapi' *.tf; then
+            printf '%s\n' \
+              '# root.hcl genera anche il provider azapi: qui si dice da dove scaricarlo.' \
+              'terraform {' \
+              '  required_providers {' \
+              '    azapi = {' \
+              '      source = "azure/azapi"' \
+              '    }' \
+              '  }' \
+              '}' > providers_root.tf
+          fi
           # Repository pubblico: gli ID di subscription e tenant non vanno committati.
           # Nel codice diventano variabili, valorizzate da root.hcl al momento del run;
           # nei file di servizio (mapping, risorse saltate) diventano segnaposto.
