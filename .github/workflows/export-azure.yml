@@ -104,6 +104,10 @@ jobs:
           # I blocchi provider li genera root.hcl: qui si tolgono per non averli doppi.
           # Restano il blocco terraform (required_providers) e il resto del codice.
           for f in *.tf; do sed -i '/^provider "/,/^}/d' "$f"; done
+          # Anche il backend lo genera root.hcl (azurerm): si toglie il backend "local" del tool.
+          for f in *.tf; do sed -i '/^[[:space:]]*backend "[a-z]*"[[:space:]]*{[[:space:]]*}[[:space:]]*$/d' "$f"; done
+          # File rimasti vuoti (es. provider.tf) non servono.
+          for f in *.tf; do [ -s "$f" ] && grep -q '[^[:space:]]' "$f" || rm -f "$f"; done
 
           # Repository pubblico: gli ID di subscription e tenant non vanno committati.
           # Nel codice diventano variabili, valorizzate da root.hcl al momento del run;
