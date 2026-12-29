@@ -1,0 +1,22 @@
+{
+	"/subscriptions/<subscription-id>/resourceGroups/rg-quacqua-manual": {
+		"resource_id": "/subscriptions/<subscription-id>/resourceGroups/rg-quacqua-manual",
+		"resource_type": "azurerm_resource_group",
+		"resource_name": "res-1"
+	},
+	"/subscriptions/<subscription-id>/resourceGroups/rg-quacqua-manual/providers/Microsoft.Network/networkSecurityGroups/testnsglab": {
+		"resource_id": "/subscriptions/<subscription-id>/resourceGroups/rg-quacqua-manual/providers/Microsoft.Network/networkSecurityGroups/testnsglab",
+		"resource_type": "azurerm_network_security_group",
+		"resource_name": "res-1"
+	},
+	"/subscriptions/<subscription-id>/resourceGroups/rg-quacqua-manual/providers/Microsoft.Network/virtualNetworks/testvnetlab": {
+		"resource_id": "/subscriptions/<subscription-id>/resourceGroups/rg-quacqua-manual/providers/Microsoft.Network/virtualNetworks/testvnetlab",
+		"resource_type": "azurerm_virtual_network",
+		"resource_name": "res-1"
+	},
+	"/subscriptions/<subscription-id>/resourceGroups/rg-quacqua-manual/providers/Microsoft.Network/virtualNetworks/testvnetlab/subnets/default": {
+		"resource_id": "/subscriptions/<subscription-id>/resourceGroups/rg-quacqua-manual/providers/Microsoft.Network/virtualNetworks/testvnetlab/subnets/default",
+		"resource_type": "azurerm_subnet",
+		"resource_name": "res-1"
+	}
+}
